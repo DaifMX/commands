@@ -2,7 +2,7 @@
 
 # ⌘ commands
 
-**One monorepo. Three AI coding assistants. The same commands everywhere.**
+**One source of truth for all your skills.**
 
 A single source of truth for [Claude Code](https://claude.ai/code),
 [GitHub Copilot](https://github.com/features/copilot), and Codex commands —
