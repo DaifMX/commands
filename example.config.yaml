@@ -59,8 +59,9 @@ providers:
     args-token: ""                 # skill invocations pass context after $name
     frontmatter: [name, description]
 
-  # Alternative to `copilot`: VS Code agent skills (supports bundled files in
-  # source/<NAME>/). Target one or the other per command to avoid duplicates.
+  # GitHub Copilot agent skills (supports bundled files in source/<NAME>/). This
+  # is what the commands below target; `copilot` above is the legacy prompt-file
+  # format. Target one or the other per command to avoid duplicates.
   copilot-skills:
     ext: "/SKILL.md"
     install-mode: skill-dirs
@@ -69,25 +70,30 @@ providers:
 
 commands:
   commit:
-    targets: [claude-code, copilot, codex]
+    targets: [claude-code, copilot-skills, codex]
     description: "Commit staged and unstaged changes to the current branch using an Angular-style commit message that satisfies semantic-release conventions."
     argument-hint: "Optional: branch name or commit scope"
+    disable-model-invocation: true
 
   ramify:
-    targets: [claude-code, copilot, codex]
+    targets: [claude-code, copilot-skills, codex]
     description: "Implement a described change in a new git worktree and branch, commit it Angular-style, push, and open a PR against the default branch."
     argument-hint: "<description of the change> [--base <branch>] [--branch <name>] [--draft]"
+    disable-model-invocation: true
 
   sync:
-    targets: [claude-code, copilot, codex]
+    targets: [claude-code, copilot-skills, codex]
     description: "Regenerate every provider's commands from source/ per config.yaml, and rebuild install symlinks."
     argument-hint: "[--check] [--prune]"
+    disable-model-invocation: true
 
   setup:
-    targets: [claude-code, copilot, codex]
+    targets: [claude-code, copilot-skills, codex]
     description: "Link this commands monorepo into place so its commands are available as slash commands."
+    disable-model-invocation: true
 
   digest:
-    targets: [claude-code, copilot, codex]
+    targets: [claude-code, copilot-skills, codex]
     description: "Generate a self-contained HTML explainer for a commit, range, branch, PR, or uncommitted work: CodeRabbit-style summary, changes table, diagram, review effort and notes, plus annotated code."
     argument-hint: "[<ref> | <a>..<b> | --branch [name] | --pr <n> | --wip] [--brief] [--out <path>] [--no-open] [focus/audience]"
+    disable-model-invocation: true
