@@ -12,7 +12,7 @@ authored once, mirrored to each tool, kept honest by a `config.yaml` and a
 <br>
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-.md-D97757?style=for-the-badge)
-![GitHub Copilot](https://img.shields.io/badge/GitHub_Copilot-.prompt.md-6e40c9?style=for-the-badge)
+![GitHub Copilot](https://img.shields.io/badge/GitHub_Copilot-SKILL.md-6e40c9?style=for-the-badge)
 ![Codex](https://img.shields.io/badge/Codex-SKILL.md-10a37f?style=for-the-badge)
 ![Sync](https://img.shields.io/badge/sync-config--driven-2ea44f?style=for-the-badge)
 ![Deps](https://img.shields.io/badge/dependencies-zero-black?style=for-the-badge)
@@ -24,8 +24,8 @@ authored once, mirrored to each tool, kept honest by a `config.yaml` and a
 ## Why
 
 Claude Code reads plain `*.md` command files from `~/.claude/commands`.
-GitHub Copilot reads `*.prompt.md` files (with YAML frontmatter) from VS Code's
-prompts folder. Codex loads reusable skills containing `SKILL.md` from
+GitHub Copilot loads agent skills (`<name>/SKILL.md` with YAML frontmatter) from
+`~/.copilot/skills`. Codex loads reusable skills containing `SKILL.md` from
 `~/.codex/skills`. Same source, three tool formats — and they drift.
 
 This repo keeps them in lockstep. You declare your commands in one
@@ -43,10 +43,10 @@ commands/
 │   ├── commit.md
 │   ├── setup.md
 │   └── sync.md
-├── copilot/              # GitHub Copilot prompts →  <name>.prompt.md
-│   ├── commit.prompt.md
-│   ├── setup.prompt.md
-│   └── sync.prompt.md
+├── copilot-skills/       # GitHub Copilot skills →  <name>/SKILL.md
+│   ├── commit/SKILL.md
+│   ├── setup/SKILL.md
+│   └── sync/SKILL.md
 ├── codex/                # Codex skills →  <name>/SKILL.md
 │   ├── commit/SKILL.md
 │   ├── setup/SKILL.md
@@ -82,22 +82,22 @@ to; add or drop a target to control where it lives.
 ```yaml
 install:
   claude-code: ~/.claude/commands
-  copilot: ~/.config/Code/User/prompts
+  copilot-skills: ~/.copilot/skills
   codex: ~/.codex/skills
 
 commands:
   commit:
-    targets: [claude-code, copilot, codex] # all supported tools…
+    targets: [claude-code, copilot-skills, codex] # all supported tools…
     mirror: true                      # …held byte-identical
 
   setup:
-    targets: [claude-code, copilot, codex] # all, bodies tool-adapted
+    targets: [claude-code, copilot-skills, codex] # all, bodies tool-adapted
 
   my-command:
-    targets: [copilot]                # copilot only
+    targets: [copilot-skills]         # copilot only
 ```
 
-- **`targets`** — any of `claude-code`, `copilot`, `codex`. List a tool to
+- **`targets`** — any of `claude-code`, `copilot-skills`, `codex`. List a tool to
   include the command there, or omit it to leave it out.
 - **`mirror: true`** *(optional)* — hold the renderings **byte-identical** and
   make `/sync` flag any drift. Leave it off (default) when the bodies are
@@ -117,8 +117,8 @@ the skill as `$sync` or select it from `/skills`:
 node scripts/sync.mjs            # apply: fill missing sides, relink, report drift
 node scripts/sync.mjs --check    # dry run (non-zero exit if drift) — great for CI
 node scripts/sync.mjs --from=claude-code   # reconcile drift, Claude wins
-node scripts/sync.mjs --from=copilot       # reconcile drift, Copilot wins
-node scripts/sync.mjs --prune    # also remove stale Copilot prompt symlinks
+node scripts/sync.mjs --from=copilot-skills # reconcile drift, Copilot wins
+node scripts/sync.mjs --prune    # also remove stale Copilot skill symlinks
 ```
 
 What it does, in order:
@@ -128,8 +128,9 @@ What it does, in order:
    (frontmatter added or stripped to fit the format).
 2. **Drift** — for `mirror: true` commands, compare the two bodies and report any
    divergence. Nothing is overwritten unless you pick a winner with `--from`.
-3. **Relink** — rebuild the symlinks: a directory link for Claude Code, one
-   file link per prompt for Copilot, and one directory link per skill for Codex.
+3. **Relink** — rebuild the symlinks: a directory link for Claude Code, a
+   real skill directory of per-file links for Copilot, and one directory link
+   per skill for Codex.
 
 Zero dependencies — it ships its own tiny YAML parser and runs on a bare Node
 (≥16).
@@ -150,7 +151,7 @@ node scripts/sync.mjs                 # links configured tools + mirrors everyth
 > is the template, and `/sync` falls back to it if you haven't made a
 > `config.yaml` yet.
 
-Then restart nothing for Claude Code; VS Code / Copilot picks up the prompts
+Then restart nothing for Claude Code; VS Code / Copilot picks up the skills
 folder on the next reload, and Codex picks up skills after a restart if needed.
 In Codex, invoke them with `$<name>` or select them from `/skills`.
 
