@@ -1,8 +1,30 @@
 Commit staged and unstaged changes to the current branch using an Angular-style commit message that satisfies semantic-release conventions.
 
+## Flags
+
+| Flag | Meaning |
+|------|---------|
+| `-b`, `--branch <name>` | Commit on branch `<name>`; create it if it does not exist |
+| `-p`, `--push` | Push after committing |
+| `-r`, `--pull-request [base]` | Push, then open a pull request. `base` is the optional target branch; defaults to the repo's default branch |
+
+Short flags may be combined (`-br feat/example`, `-pb feat/x`). Positional values are consumed in flag order: `-br feat/example dev` means branch `feat/example`, PR base `dev`. `-r` implies `-p`. Remaining non-flag arguments are paths for `git add`.
+
 ## Instructions
 
 Follow these steps exactly:
+
+### 0. Parse arguments and select the branch
+
+Parse the flags above first. If `-b <name>` was given:
+
+1. Run `git fetch origin`.
+2. If `<name>` already exists locally or on `origin`, `git switch <name>` (track the remote if needed) and skip the rest of this step.
+3. Otherwise create it from the most up-to-date development branch:
+   - List candidates among `origin/dev`, `origin/develop`, `origin/development`, `origin/test`, `origin/main`, `origin/master` that exist.
+   - Prefer the development-most one (`dev`/`develop`/`development`, then `test`, then the default branch) whose tip is ahead of or equal to the others; if a more-development branch has the newest commits, use it, otherwise fall back to the next one (compare with `git rev-list --count A..B`).
+   - `git switch -c <name> <chosen-origin-branch>` (uncommitted changes carry over; if checkout conflicts, stash with `git stash -u`, switch, `git stash pop`).
+   - Tell the user which base branch was used.
 
 ### 1. Gather context
 
@@ -15,7 +37,7 @@ If `git diff HEAD` is empty and there are no untracked files, tell the user ther
 
 ### 2. Determine what to stage
 
-If the user passed arguments to this command (e.g. `/commit src/` or `/commit -u`), use those as the paths/flags for `git add`. Otherwise stage everything with `git add -A`.
+If the user passed path arguments to this command (e.g. `/commit src/` or `/commit -u`), excluding the flags from the Flags table and their values, use those as the paths/flags for `git add`. Otherwise stage everything with `git add -A`.
 
 Do NOT stage files that look like secrets or credentials (`.env`, `*.key`, `*.pem`, `credentials.*`). Warn the user if any such files are detected among the changes.
 
@@ -51,6 +73,8 @@ Analyse the diff and produce an Angular-style message:
 
 **Subject** — imperative mood, lowercase, no trailing period, ≤72 chars total for the header line.
 
+**Ticket ID** — if an internal ticket (e.g. Jira) is involved, append its ID in square brackets at the very END of the commit message (the last line of the header if there is no body/footer, otherwise the last line of the whole message), e.g. `feat(dashboard): now the dashboard is green [XMGPLAT-12345]`. Take the ID from the user's arguments, the branch name, or recent commits; never place it in the type, scope, or start of the subject, and never invent one. Omit it when no ticket is involved.
+
 **Breaking changes** — if the diff removes a public API, changes a contract, or is otherwise backward-incompatible:
 - Append `!` after the type/scope: `feat(api)!: rename endpoint`
 - Add a `BREAKING CHANGE: <description>` footer (triggers MAJOR bump)
@@ -73,19 +97,27 @@ Show the user the exact commit message before committing so they can see what wi
 
 ### 5. Push (optional)
 
-After a successful commit, ask the user:
+If `-p`/`--push` or `-r`/`--pull-request` was given, push without asking: `git push -u origin <current-branch>`.
+
+Otherwise, ask the user:
 > "Push to `origin/<branch>`? (yes/no)"
 
-If they confirm, run `git push origin <current-branch>`.
+and push only if they confirm.
 
-If the user included `--push` or `-p` in the original command arguments, push automatically without asking.
+### 6. Pull request (only with `-r`)
 
-### 6. Report
+1. Base = the value given after `-r` (e.g. `dev`), else the default branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`).
+2. If the current branch equals the base, stop and tell the user a PR cannot target itself.
+3. If a PR already exists for the branch (`gh pr list --head <branch> --json url`), report its URL instead of creating another.
+4. Otherwise run `gh pr create --base <base> --head <branch> --title "<commit subject>" --body "<short summary from the commit body/diff>"` and capture the URL. Use all commits on the branch relative to the base for the summary, not just the last one.
+
+### 7. Report
 
 Print:
 - The commit SHA (from `git rev-parse --short HEAD`)
-- The branch name
+- The branch name (and base branch used if it was newly created)
 - Whether it was pushed
+- The PR URL and base, if one was opened
 
 ---
 
@@ -98,9 +130,32 @@ fix(auth): prevent token expiry from crashing the startup sequence
 
 chore(deps): update spring-boot to 3.4.1
 
-docs: add OCI deployment guide to README
+docs: add OCI deployment guide to README [XMGPLAT-12345]
+
+feat(dashboard): now the dashboard is green [XMGPLAT-12345]
 
 feat(api)!: replace v1 endpoints with v2 REST interface
 
 BREAKING CHANGE: all /v1/* routes are removed; migrate to /v2/*
+
+Closes #42
+[XMGPLAT-12345]
+```
+
+
+## Angular Incorrect Commit Examples
+```
+add /ask agent command with OpenRouter integration
+
+auth: prevent token expiry from crashing the startup sequence
+
+XMGPLAT-12345: update spring-boot to 3.4.1
+
+docs(XMGPLAT-12345): add OCI deployment guide to README
+
+feat(api)!: XMGPLAT-12345
+
+feat(dashboard): [XMGPLAT-12345] now the dashboard is green
+
+feat(dashboard): now the dashboard is green XMGPLAT-12345
 ```
