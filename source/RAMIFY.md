@@ -7,7 +7,7 @@ The user's request:
 {{ARGS}}
 ```
 <!-- /only -->
-<!-- only:codex -->
+<!-- only:codex,copilot-skills -->
 The user's request is the text that accompanies this skill's invocation.
 <!-- /only -->
 
@@ -75,7 +75,7 @@ Tell the user the branch name and worktree path before continuing.
 <!-- only:claude-code -->
 From now on, run every shell command with `$WT` as the working directory (`cd "$WT" && …` or `git -C "$WT" …`) and use absolute paths under `$WT` for every file read and edit.
 <!-- /only -->
-<!-- only:copilot -->
+<!-- only:copilot,copilot-skills -->
 From now on, run every terminal command from `$WT` (`cd "$WT"` first, or `git -C "$WT" …`) and read/edit files only via absolute paths under `$WT`.
 <!-- /only -->
 

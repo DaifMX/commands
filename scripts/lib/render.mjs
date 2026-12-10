@@ -31,7 +31,7 @@ function buildFrontmatter(name, cmdSpec, providerKey, provider) {
     else if (cmdSpec && field in cmdSpec) value = cmdSpec[field];
     else if (field === 'description') value = name;
     else continue; // optional field with no value (e.g. argument-hint) — omit
-    lines.push(`${field}: ${yq(value)}`);
+    lines.push(`${field}: ${typeof value === 'boolean' ? value : yq(value)}`);
   }
   lines.push('---', '');
   return lines.join('\n');

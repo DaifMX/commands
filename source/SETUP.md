@@ -104,6 +104,26 @@ contains a `SKILL.md`. Restart Codex if the skills do not appear. Invoke them
 by typing `$<name>` (for example, `$commit`) or select them from `/skills`.
 <!-- /only -->
 
+<!-- only:copilot-skills -->
+### 2. Configure the install path
+VS Code loads personal agent skills from `~/.copilot/skills` (also on a
+Remote-SSH host). Make sure `config.yaml` has `install: copilot-skills: ~/.copilot/skills`.
+If that directory holds real (non-symlink) skill folders with the same names,
+move them aside first.
+
+### 3. Link each skill directory
+```bash
+node "$REPO"/scripts/sync.mjs --prune
+```
+
+### 4. Verify
+```
+ls -la ~/.copilot/skills
+```
+Confirm each skill is an `->` symlink into `$REPO/{{PROVIDER_DIR}}` and contains
+a `SKILL.md`. Run **Developer: Reload Window** if they don't appear under `/`.
+<!-- /only -->
+
 ### 5. Report
 Tell the user:
 - What got linked and where

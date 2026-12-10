@@ -33,6 +33,7 @@ install:
   claude-code: ~/.claude/commands
   copilot: ~/.config/Code/User/prompts
   codex: ~/.codex/skills
+  copilot-skills: ~/.copilot/skills
 
 # Add a new tool (OpenCode, etc.) here — no code changes needed, as long as it
 # can load commands from a symlinked directory or per-file symlinks and wants
@@ -58,6 +59,14 @@ providers:
     args-token: ""                 # skill invocations pass context after $name
     frontmatter: [name, description]
 
+  # Alternative to `copilot`: VS Code agent skills (supports bundled files in
+  # source/<NAME>/). Target one or the other per command to avoid duplicates.
+  copilot-skills:
+    ext: "/SKILL.md"
+    install-mode: skill-dirs
+    args-token: ""
+    frontmatter: [name, description, argument-hint, disable-model-invocation]
+
 commands:
   commit:
     targets: [claude-code, copilot, codex]
@@ -80,5 +89,5 @@ commands:
 
   digest:
     targets: [claude-code, copilot, codex]
-    description: "Generate a self-contained HTML explainer for a commit, range, branch, PR, or uncommitted work: concepts, diagrams, annotated code, and impact."
+    description: "Generate a self-contained HTML explainer for a commit, range, branch, PR, or uncommitted work: CodeRabbit-style summary, changes table, diagram, review effort and notes, plus annotated code."
     argument-hint: "[<ref> | <a>..<b> | --branch [name] | --pr <n> | --wip] [--brief] [--out <path>] [--no-open] [focus/audience]"

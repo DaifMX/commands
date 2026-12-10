@@ -2,7 +2,7 @@
 // generated output that no longer matches config.yaml, and rebuild the
 // install symlinks each tool reads its commands from.
 
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, rmSync, readlinkSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, rmSync, readlinkSync, lstatSync } from 'node:fs';
 import { dirname, join, resolve, basename, relative } from 'node:path';
 import { sourcePath, providerDir, providerPath, expand, isSymlink } from './paths.mjs';
 import { renderCommand } from './render.mjs';
@@ -10,6 +10,19 @@ import { ensureDirSymlink, ensureFileSymlink } from './symlinks.mjs';
 import { dim, ok, info, warn, err } from './log.mjs';
 
 const isIgnored = (commands, name) => !!(commands[name] && commands[name].ignore);
+const isSkillProvider = provider => provider['install-mode'] === 'skill-dirs';
+
+// Bundled files (templates, scripts) for a command live in source/[ignored/]<NAME>/
+// and are copied verbatim into each skill-dirs provider's <name>/ directory.
+function assetFiles(repo, name, ignored) {
+  const root = join(dirname(sourcePath(repo, name, ignored)), name.toUpperCase());
+  if (!existsSync(root)) return [];
+  const walk = dir => readdirSync(dir).flatMap(e => {
+    const p = join(dir, e);
+    return statSync(p).isDirectory() ? walk(p) : [relative(root, p)];
+  });
+  return walk(root).map(rel => ({ rel, src: join(root, rel) }));
+}
 
 // Commands whose `targets:` list includes a given provider (defaults to all
 // providers when a command doesn't restrict its targets).
@@ -35,22 +48,30 @@ export function renderProviders(repo, { commands, providers }, apply) {
     const srcPath = sourcePath(repo, name, ignored);
     if (!existsSync(srcPath)) { err(`${name}: no source file at source/${ignored ? 'ignored/' : ''}${basename(srcPath)}`); continue; }
     const sourceBody = readFileSync(srcPath, 'utf8');
+    const assets = assetFiles(repo, name, ignored);
 
     for (const providerKey of valid) {
       const provider = providers[providerKey];
       const outPath = providerPath(repo, providerKey, provider, name, ignored);
-      const rendered = renderCommand(name, sourceBody, spec, providerKey, provider);
-      const current = existsSync(outPath) ? readFileSync(outPath, 'utf8') : null;
+      const outputs = [{ path: outPath, label: `${name} → ${providerKey}`, content: Buffer.from(renderCommand(name, sourceBody, spec, providerKey, provider)) }];
+      if (isSkillProvider(provider)) {
+        for (const { rel, src } of assets) {
+          outputs.push({ path: join(dirname(outPath), rel), label: `${name} → ${providerKey} (${rel})`, content: readFileSync(src) });
+        }
+      }
 
-      if (current === rendered) { ok(`${name} → ${providerKey}: up to date`); continue; }
-      staleCount++;
-      if (apply) {
-        mkdirSync(dirname(outPath), { recursive: true });
-        writeFileSync(outPath, rendered);
-        generatedCount++;
-        ok(`${name} → ${providerKey}: ${current === null ? 'generated' : 'updated'}`);
-      } else {
-        warn(`${name} → ${providerKey}: ${current === null ? 'missing' : 'stale'} (would ${current === null ? 'generate' : 'update'})`);
+      for (const { path, label, content } of outputs) {
+        const current = existsSync(path) ? readFileSync(path) : null;
+        if (current && current.equals(content)) { ok(`${label}: up to date`); continue; }
+        staleCount++;
+        if (apply) {
+          mkdirSync(dirname(path), { recursive: true });
+          writeFileSync(path, content);
+          generatedCount++;
+          ok(`${label}: ${current === null ? 'generated' : 'updated'}`);
+        } else {
+          warn(`${label}: ${current === null ? 'missing' : 'stale'} (would ${current === null ? 'generate' : 'update'})`);
+        }
       }
     }
   }
@@ -71,9 +92,14 @@ export function pruneStaleFiles(repo, { commands, providers }, apply) {
     const visible = cmdNames.filter(n => !isIgnored(commands, n));
     const ignored = cmdNames.filter(n => isIgnored(commands, n));
 
-    const prune = provider['install-mode'] === 'skill-dirs' ? pruneNestedDir : pruneDir;
-    prunedCount += prune(providerKey, dirTarget, provider.ext, visible.map(n => `${n}${provider.ext}`), apply);
-    prunedCount += prune(providerKey, join(dirTarget, 'ignored'), provider.ext, ignored.map(n => `${n}${provider.ext}`), apply);
+    const skill = isSkillProvider(provider);
+    const expectedFor = names => names.flatMap(n => [
+      `${n}${provider.ext}`,
+      ...(skill ? assetFiles(repo, n, isIgnored(commands, n)).map(a => join(n, a.rel)) : []),
+    ]);
+    const prune = skill ? pruneNestedDir : pruneDir;
+    prunedCount += prune(providerKey, dirTarget, provider.ext, expectedFor(visible), apply);
+    prunedCount += prune(providerKey, join(dirTarget, 'ignored'), provider.ext, expectedFor(ignored), apply);
   }
 
   if (!prunedCount) ok('no stale generated files');
@@ -195,6 +221,19 @@ function linkPerFile(repo, providerKey, provider, dirTarget, commands, configure
   }
 }
 
+const linksInto = (p, dirTarget) => isSymlink(p) && resolve(dirname(p), readlinkSync(p)).startsWith(`${dirTarget}/`);
+
+// A skill dir owned by this repo: every file in it is a symlink into providers/.
+function ownedSkillDir(p, dirTarget) {
+  const walk = d => readdirSync(d).every(e => {
+    const q = join(d, e);
+    return lstatSync(q).isDirectory() ? walk(q) : linksInto(q, dirTarget);
+  });
+  return walk(p);
+}
+
+// Each skill is a real dir of per-file symlinks into providers/: the Copilot
+// harness / Copilot CLI skip skill dirs that are themselves symlinks.
 function linkSkillDirs(repo, providerKey, provider, dirTarget, commands, configuredCmds, dest, apply, prune) {
   if (configuredCmds.length && apply) mkdirSync(dest, { recursive: true });
 
@@ -203,30 +242,34 @@ function linkSkillDirs(repo, providerKey, provider, dirTarget, commands, configu
     const targetFile = providerPath(repo, providerKey, provider, name, ignored);
     if (!existsSync(targetFile)) continue;
     const targetDir = dirname(targetFile);
-    const linkName = ignored ? join('ignored', name) : name;
-    const linkPath = join(dest, linkName);
-    if (apply) mkdirSync(dirname(linkPath), { recursive: true });
-    ensureDirSymlink(linkPath, targetDir, apply);
+    // Tools only discover top-level skill dirs, so ignored skills link flat too.
+    const installPath = join(dest, name);
+    if (isSymlink(installPath)) {
+      if (!apply) { info(`would replace dir symlink ${installPath}`); continue; }
+      rmSync(installPath);
+    } else if (existsSync(installPath) && !ownedSkillDir(installPath, dirTarget)) {
+      warn(`${installPath} has files not linked from this repo — leaving it untouched`);
+      continue;
+    }
+    const files = [{ rel: basename(targetFile) }, ...assetFiles(repo, name, ignored)];
+    for (const { rel } of files) {
+      const linkPath = join(installPath, rel);
+      if (apply) mkdirSync(dirname(linkPath), { recursive: true });
+      const r = ensureFileSymlink(linkPath, join(targetDir, rel), apply);
+      if (r === 'linked' || r === 'repointed') ok(`link ${dim(join(name, rel))} (${r})`);
+      else if (r === 'ok') ok(`link ${dim(join(name, rel))} (ok)`);
+      else if (r === 'drift' || r === 'would') info(`would link ${join(name, rel)}`);
+    }
   }
 
   if (!prune || !existsSync(dest)) return;
-  const wanted = new Set(configuredCmds.map(name => isIgnored(commands, name) ? join('ignored', name) : name));
-  pruneSkillLinks(dest, dest, dirTarget, wanted, apply);
-}
-
-function pruneSkillLinks(root, current, dirTarget, wanted, apply) {
-  for (const entry of readdirSync(current)) {
-    const p = join(current, entry);
-    if (isSymlink(p)) {
-      const rel = relative(root, p);
-      const target = resolve(dirname(p), readlinkSync(p));
-      const inside = target === dirTarget || target.startsWith(`${dirTarget}/`);
-      if (inside && !wanted.has(rel)) {
-        if (apply) { rmSync(p); warn(`pruned stale skill link ${rel}`); }
-        else info(`would prune stale skill link ${rel}`);
-      }
-    } else if (statSync(p).isDirectory()) {
-      pruneSkillLinks(root, p, dirTarget, wanted, apply);
-    }
+  const wanted = new Set(configuredCmds);
+  for (const entry of readdirSync(dest)) {
+    const p = join(dest, entry);
+    if (wanted.has(entry)) continue;
+    const stale = isSymlink(p) ? linksInto(p, dirTarget) : lstatSync(p).isDirectory() && ownedSkillDir(p, dirTarget);
+    if (!stale) continue;
+    if (apply) { rmSync(p, { recursive: true, force: true }); warn(`pruned stale skill ${entry}`); }
+    else info(`would prune stale skill ${entry}`);
   }
 }

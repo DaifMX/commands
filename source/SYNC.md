@@ -45,6 +45,12 @@ node <repo>/scripts/sync.mjs
 If the user included flags after `$sync`, pass those flags to the command.
 Do not pass `$ARGUMENTS` literally.
 <!-- /only -->
+<!-- only:copilot-skills -->
+```bash
+node <repo>/scripts/sync.mjs
+```
+If the user included flags with `/sync`, pass those flags to the command.
+<!-- /only -->
 - No args → apply: render everything, prune stale generated files, relink,
   report what changed.
 - `--check` → dry run; report only (exits non-zero if anything is stale or

@@ -1,9 +1,8 @@
 // gitignore.mjs — commands marked `ignore: true` in config.yaml render into
 // an `ignored/` subfolder (source/ignored/, providers/<provider>/ignored/)
 // instead of the top level. That means .gitignore never needs a per-command
-// entry — but it does need one `providers/<provider>/ignored/` line per
-// configured provider, so this keeps that list in sync whenever a provider
-// is added or removed.
+// or per-provider entry: a wildcard covers every provider, so machine-local
+// provider choices in config.yaml don't churn the committed .gitignore.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,8 +11,8 @@ import { info, ok } from './log.mjs';
 const BEGIN = '# ── begin ignored-command output (managed by scripts/sync.mjs) ──';
 const END = '# ── end ignored-command output ──';
 
-export function syncGitignore(repo, { providers }, apply) {
-  const entries = ['source/ignored/', ...Object.keys(providers).sort().map(p => `providers/${p}/ignored/`)];
+export function syncGitignore(repo, _config, apply) {
+  const entries = ['source/ignored/', 'providers/*/ignored/'];
 
   const gitignorePath = join(repo, '.gitignore');
   const current = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : '';
