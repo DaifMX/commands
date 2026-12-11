@@ -67,8 +67,10 @@ $WT = <parent of $ROOT>/<repo dir name>.worktrees/<slug>
 
 Create both in one step, branching from the freshly fetched base:
 ```
-git worktree add -b "<branch>" "$WT" "origin/$BASE"
+git worktree add --no-track -b "<branch>" "$WT" "origin/$BASE"
 ```
+
+`--no-track` is required: without it git sets the new branch's upstream to `origin/$BASE`, and later pushes can land on the base branch. The branch gets its own upstream in step 7.
 
 Tell the user the branch name and worktree path before continuing.
 
@@ -152,6 +154,8 @@ Push the branch and set upstream (no confirmation needed — the PR requires it)
 ```
 git push -u origin "<branch>"
 ```
+
+**Never push to `$BASE`.** Every push from this worktree, including later follow-up pushes, goes to `<branch>`. If git ever suggests `git push origin HEAD:$BASE` (or any `HEAD:<other-name>`), do not run it. Run `git branch --unset-upstream` and then `git push -u origin "<branch>"`.
 
 ### 8. Open the pull request
 

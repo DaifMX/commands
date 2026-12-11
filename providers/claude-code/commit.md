@@ -28,7 +28,7 @@ Parse the flags above first. If `-b <name>` was given:
 3. Otherwise create it from the most up-to-date development branch:
    - List candidates among `origin/dev`, `origin/develop`, `origin/development`, `origin/test`, `origin/main`, `origin/master` that exist.
    - Prefer the development-most one (`dev`/`develop`/`development`, then `test`, then the default branch) whose tip is ahead of or equal to the others; if a more-development branch has the newest commits, use it, otherwise fall back to the next one (compare with `git rev-list --count A..B`).
-   - `git switch -c <name> <chosen-origin-branch>` (uncommitted changes carry over; if checkout conflicts, stash with `git stash -u`, switch, `git stash pop`).
+   - `git switch --no-track -c <name> <chosen-origin-branch>` (uncommitted changes carry over; if checkout conflicts, stash with `git stash -u`, switch, `git stash pop`). `--no-track` is required: without it the new branch's upstream becomes the base branch (e.g. `origin/dev`) and the push ends up on dev.
    - Tell the user which base branch was used.
 
 ### 1. Gather context
@@ -103,6 +103,8 @@ Show the user the exact commit message before committing so they can see what wi
 ### 5. Push (optional)
 
 If `-p`/`--push` or `-r`/`--pull-request` was given, push without asking: `git push -u origin <current-branch>`.
+
+Always push with exactly `git push -u origin <current-branch>`, so the remote branch has the same name as the local one. Never use a plain `git push`, and never use a `HEAD:<other-name>` refspec such as `HEAD:dev`, even if git suggests one. If `git rev-parse --abbrev-ref @{u}` shows an upstream with a different name (e.g. `origin/dev` on a feature branch), run `git branch --unset-upstream` first. If the current branch is itself `dev`/`develop`/`main`/`master` and no `-b` was given, ask before pushing to it.
 
 Otherwise, ask the user:
 > "Push to `origin/<branch>`? (yes/no)"
